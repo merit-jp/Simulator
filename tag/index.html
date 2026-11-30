@@ -369,6 +369,16 @@ textarea{resize:vertical;min-height:104px;line-height:1.75}
           <span><span class="plate-name">細長タグ</span><span class="plate-dim">90 × 20 mm</span></span>
           <span class="plate-check"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 10.5 8 14.5 16 6"/></svg></span>
         </button>
+        <button class="plate-btn" data-plate="oval" onclick="selectPlate('oval')">
+          <span class="plate-icon"><svg width="18" height="28" viewBox="0 0 18 28" fill="none" stroke="currentColor" stroke-width="1.4"><rect x=".9" y=".9" width="16.2" height="26.2" rx="8.1"/><circle cx="9" cy="4.3" r="1.4"/></svg></span>
+          <span><span class="plate-name">カプセルタグ</span><span class="plate-dim">40 × 60 mm</span></span>
+          <span class="plate-check"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 10.5 8 14.5 16 6"/></svg></span>
+        </button>
+        <button class="plate-btn" data-plate="heart" onclick="selectPlate('heart')">
+          <span class="plate-icon"><svg width="26" height="23" viewBox="0 0 26 23" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M13 5.2 C10.6 .9 2.2 .6 1.2 6.6 C.6 10 2.6 12.2 4.2 13.8 L11.8 21.4 C12.5 22.1 13.5 22.1 14.2 21.4 L21.8 13.8 C23.4 12.2 25.4 10 24.8 6.6 C23.8 .6 15.4 .9 13 5.2 Z"/><circle cx="5.8" cy="6.3" r="1.4"/></svg></span>
+          <span><span class="plate-name">ハートタグ</span><span class="plate-dim">60 × 51.1 mm</span></span>
+          <span class="plate-check"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 10.5 8 14.5 16 6"/></svg></span>
+        </button>
       </div>
 
       <div id="orientWrap" style="display:none">
@@ -580,7 +590,9 @@ const STORE_URLS = {
   circle:  "https://dyk.stores.jp/items/6a9923582e1f47139ea95c0a",  // 円形タグ
   dogtag:  "https://dyk.stores.jp/items/6a99224a2351e4120e6c8df8",  // ドッグタグ
   diamond: "https://dyk.stores.jp/items/6a9923e10d04b9100cc6946b",  // ひし形タグ
-  bar:     "https://dyk.stores.jp/items/6a992450f7b4a21c4540c9f7"   // 細長タグ
+  bar:     "https://dyk.stores.jp/items/6a992450f7b4a21c4540c9f7",  // 細長タグ
+  oval:    "",  // カプセルタグ（STORESに出品したらURLを入れる。空のあいだはショップTOPへ）
+  heart:   ""   // ハートタグ（同上）
 };
 const STORE_HOME_URL = "https://dyk.stores.jp/";  // ショップTOP（フォールバック用）
 
@@ -600,8 +612,33 @@ const PLATES = {
                 先端が鋭く尖った形状のため、他プレートの
                 HOLE_MARGIN(3mm)より広い（現物データに合わせた固定値）。 */
   bar:    { name:"細長タグ",   shape:"round",  w:90, h:20, r:2,
-            rotatable:true,  base:"h" }
+            rotatable:true,  base:"h" },
+  /* カプセルタグ：DXF実測で 40×60mm、上下が半径20mmの半円（＝角丸半径20の長方形と同形）。
+     穴はø4、上端から中心まで5mm（HOLE_MARGIN 3mm + 半径2mm の既定値どおり）。 */
+  oval:   { name:"カプセルタグ", shape:"round", w:40, h:60, r:20,
+            rotatable:true,  base:"v" },
+  /* ハートタグ：DXF実測で 60×51.07mm。穴は中央上ではなく左上のふくらみにある。
+     holePos：プレート中心から穴の中心までの位置（mm、右が+x・下が+y）。実測値。
+     穴が左右対称の位置にないため、向きの切り替えはなし（常にこの向き）。 */
+  heart:  { name:"ハートタグ", shape:"heart", w:60, h:51.07,
+            rotatable:false, base:"v", holePos:{ x:-21.7105, y:-17.0550 }, holeLabel:"左上" }
 };
+
+/* ハートタグの輪郭：DXF（イラレ書き出し）の制御点を、外形の中心を原点に移したもの。
+   並び・描き方はひし形タグ（DIAMOND_PTS）と同じ。mm単位、Y上向き。 */
+const HEART_PTS = [
+    [25.2471,20.5905],[25.2471,20.5905],[24.9603,20.8774],[24.9603,20.8774],
+    [18.7551,27.0826],[8.7856,27.0805],[2.6378,20.9327],[2.6378,20.9327],
+    [0.0006,18.2954],[0.0006,18.2954],[0.0006,18.2954],[-2.2947,20.5906],
+    [-2.2947,20.5906],[-8.6325,26.9284],[-18.9082,26.9284],[-25.2461,20.5906],
+    [-25.2461,20.5906],[-25.2461,20.5905],[-25.2461,20.5905],[-31.5839,14.2527],
+    [-31.5839,3.977],[-25.2461,-2.3609],[-25.2461,-2.3609],[-22.9509,-4.656],
+    [-22.9509,-4.656],[-22.9509,-4.656],[-3.5332,-24.0738],[-3.5332,-24.0738],
+    [-1.5816,-26.0254],[1.5826,-26.0254],[3.5342,-24.0738],[3.5342,-24.0738],
+    [22.952,-4.656],[22.952,-4.656],[22.952,-4.656],[22.952,-4.656],
+    [22.952,-4.656],[22.952,-4.656],[23.8759,-3.7321],[25.245,-2.363],
+    [31.5829,3.9749],[31.585,14.2527],[25.2471,20.5905]
+  ];
 
 /* ひし形タグの輪郭：イラレのパス（DXF書き出し）から実測した制御点。
    3次ベジェの制御点列（8セグメント、各区間3点+始点）。
@@ -750,8 +787,9 @@ function dogtagPath(c, cx, cy, ppm, p){
    （knot多重度3のクランプ済みBスプライン＝連続するベジェと同義）。
    base(v)の寸法(40.4828 x 87.8045)で構築したパスを、
    横向きのときは呼び出し側で90°回転させる。 */
-function diamondPath(c, cx, cy, ppm){
-  const P = DIAMOND_PTS;
+function diamondPath(c, cx, cy, ppm){ bezierPtsPath(c, cx, cy, ppm, DIAMOND_PTS); }
+function heartPath(c, cx, cy, ppm){ bezierPtsPath(c, cx, cy, ppm, HEART_PTS); }
+function bezierPtsPath(c, cx, cy, ppm, P){
   const X = v => cx + v*ppm, Y = v => cy - v*ppm;  // Y上向き→Canvas Y下向き
   c.beginPath();
   c.moveTo(X(P[0][0]), Y(P[0][1]));
@@ -773,7 +811,9 @@ function geom(){
   const w = swapped ? p.h : p.w;
   const h = swapped ? p.w : p.h;
   const off = (p.holeOffset != null) ? p.holeOffset : (HOLE_MARGIN + HOLE_D/2);
-  const hole = (o === "v")
+  const hole = (p.holePos && !swapped)
+    ? { x:p.holePos.x, y:p.holePos.y }   // 穴の位置を実測で決めているプレート（ハート）
+    : (o === "v")
     ? { x:0, y:-h/2 + off }      // 縦：上
     : { x:-w/2 + off, y:0 };     // 横：左
   return Object.assign({}, p, { w, h, hole, swapped, orient:o });
@@ -805,6 +845,8 @@ function platePath(c, cx, cy, ppm){
     }else{
       diamondPath(c, cx, cy, ppm);
     }
+  }else if(g.shape === "heart"){
+    heartPath(c, cx, cy, ppm);
   }else{
     c.beginPath();
     c.roundRect(cx-(g.w/2)*ppm, cy-(g.h/2)*ppm, g.w*ppm, g.h*ppm, g.r*ppm);
@@ -1172,7 +1214,9 @@ function updateSpec(){
   specPlate.textContent = g.name + (g.rotatable ? "（" + (g.orient === "v" ? "縦" : "横") + "）" : "");
   specSize.textContent  = g.w + " × " + g.h + " mm";
   const holeMarginActual = (g.holeOffset != null) ? (g.holeOffset - HOLE_D/2) : HOLE_MARGIN;
-  specHole.textContent  = "ø" + HOLE_D + " mm（" + (g.orient === "v" ? "上端" : "左端") + "から " + holeMarginActual.toFixed(1).replace(/\.0$/,'') + "mm）";
+  specHole.textContent  = g.holeLabel
+    ? "ø" + HOLE_D + " mm（" + g.holeLabel + "）"
+    : "ø" + HOLE_D + " mm（" + (g.orient === "v" ? "上端" : "左端") + "から " + holeMarginActual.toFixed(1).replace(/\.0$/,'') + "mm）";
   specReal.textContent = img ? (mm.w.toFixed(1)+" × "+mm.h.toFixed(1)+" mm") : "—";
   specPos.textContent  = offX.toFixed(1)+" / "+offY.toFixed(1)+" mm";
 
