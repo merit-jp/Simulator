@@ -337,7 +337,7 @@ textarea{resize:vertical;min-height:104px;line-height:1.75}
         <button class="seg-btn active" id="modeSingle" role="radio" aria-checked="true" onclick="setMode('single')">片面<small>表だけ彫刻</small></button>
         <button class="seg-btn" id="modeDouble" role="radio" aria-checked="false" onclick="setMode('double')">両面<small>表と裏を彫刻</small></button>
       </div>
-      <p style="font-size:11px;color:var(--ink-mute);margin-top:9px;line-height:1.6">片面と両面は商品ページ（価格）が分かれています。購入予定の方を選んでください。</p>
+      <p style="font-size:11px;color:var(--ink-mute);margin-top:9px;line-height:1.6">片面と両面で価格が変わります。商品ページでも同じ方（片面彫刻／両面彫刻）を選んでご購入ください。</p>
 
       <div id="sideBlock" class="is-hidden">
         <p class="sub-label">編集する面</p>
@@ -543,12 +543,9 @@ textarea{resize:vertical;min-height:104px;line-height:1.75}
 <script>
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbylD0DlxXixUPucDwcqN0c6OPWjjvd6M2UiJdx7xy9cKDtQwa3s36MlUxq91eCRvKzapg/exec";
 
-/* 片面・両面で商品ページ（価格）が分かれる。STORESに出品したらURLを貼る。
-   空のままなら STORE_HOME_URL（ショップトップ）に飛ぶ。 */
-const STORE_URLS = {
-  single: "",  // ★片面（表のみ）の商品ページURL
-  double: ""   // ★両面（表・裏）の商品ページURL
-};
+/* 商品ページは1つ。片面彫刻／両面彫刻はSTORESのバリエーションで選ぶ。
+   STORESに出品したらURLを貼る。空のままなら STORE_HOME_URL（ショップトップ）に飛ぶ。 */
+const STORE_ITEM_URL = "";  // ★オリジナルピックの商品ページURL
 const STORE_HOME_URL = "https://dyk.stores.jp/";
 
 /* ピックの外形（DXFから取り出した3次ベジェ。単位mm、中心原点・Y上向き）。
@@ -575,7 +572,7 @@ const sides = {
 let currentSide = "front";
 
 /* 彫刻面のモード。"single"＝片面（表のみ） / "double"＝両面（表・裏）。
-   商品ページから ?mode=double のように開くと、そのモードで始まる。 */
+   ?mode=double を付けて開くと、両面で始まる（なくても画面で切り替えられる）。 */
 const MODE_LABEL = { single:"片面（表のみ）", double:"両面（表・裏）" };
 let mode = (new URLSearchParams(location.search).get("mode") === "double") ? "double" : "single";
 
@@ -1044,7 +1041,7 @@ function exportOneSide(side){
   return ex;
 }
 
-function storeUrlFor(m){ return STORE_URLS[m] || STORE_HOME_URL; }
+function storeUrlFor(){ return STORE_ITEM_URL || STORE_HOME_URL; }
 
 function sendIcon(){
   return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
@@ -1090,7 +1087,7 @@ async function submitOrder(){
     densityBack: dbl ? (sides.back.density>0?"+":"")+sides.back.density : "",
     engraveSizeBack: dbl ? mmB.w.toFixed(1)+"x"+mmB.h.toFixed(1)+"mm" : "",
     offsetBack:  dbl ? sides.back.offX.toFixed(1)+"/"+sides.back.offY.toFixed(1)+"mm" : "",
-    storeUrl: storeUrlFor(mode),   // お客様への確認メールに載せる商品ページURL
+    storeUrl: storeUrlFor(),   // お客様への確認メールに載せる商品ページURL
     imageFront: exportOneSide("front").toDataURL("image/png"),
     imageBack:  dbl ? exportOneSide("back").toDataURL("image/png") : ""
   };
@@ -1145,19 +1142,24 @@ function showDone(name, qty){
       "<span style=\"font-size:11px;font-weight:400;opacity:.85\">ご購入予定の枚数と一致しているかご確認ください。</span>";
   }
 
+  /* 購入時にSTORESで選ぶバリエーションと枚数を案内する */
+  let buyLine;
+  if(q.single > 0 && q.double > 0){
+    buyLine = "・商品ページでは「片面彫刻」を " + q.single + "枚、「両面彫刻」を " + q.double + "枚、それぞれ選んでカートに入れてください<br>";
+  }else{
+    buyLine = "・商品ページでは「" + (q.double > 0 ? "両面彫刻" : "片面彫刻") + "」を選び、" + (q.single + q.double) + "枚ご購入ください<br>";
+  }
+
   doneBoxTitle.textContent = "この後は";
   doneBoxText.innerHTML =
     "・他にも作成したいデザインがある方は、下の「続けて別のデータを入稿する」へ<br>" +
     "・これで最後の方は、下の「商品ページへ進む」から購入手続きにお進みください<br>" +
-    (mixed
-      ? "・片面と両面は商品ページが分かれています。片面 " + q.single + "枚は片面の商品ページ、両面 " + q.double + "枚は両面の商品ページからそれぞれご購入ください" +
-        "（" + (mode === "double" ? "片面" : "両面") + "の商品ページは<a href=\"" + storeUrlFor(mode === "double" ? "single" : "double") + "\" target=\"_blank\" rel=\"noopener\">こちら</a>）<br>"
-      : "") +
+    buyLine +
     "<br>ご購入内容とデータを照合のうえ、7営業日以内に発送いたします。<br>" +
     "仕上がりについてご相談が必要な場合のみ、こちらからご連絡いたします。";
 
-  doneCta.textContent = mixed ? (mode === "double" ? "両面" : "片面") + "の商品ページへ進む" : "商品ページへ進む";
-  doneCta.href = storeUrlFor(mode);
+  doneCta.textContent = "商品ページへ進む";
+  doneCta.href = storeUrlFor();
   doneCta.style.display = "flex";
   donePanel.scrollIntoView({behavior:"smooth", block:"center"});
 }
