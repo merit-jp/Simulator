@@ -406,7 +406,7 @@ textarea{resize:vertical;min-height:104px;line-height:1.75}
     </section>
 
     <section class="s-date">
-      <div class="sec-head"><span class="sec-num">STEP 02</span><h2 class="sec-title">誕生日を選ぶ</h2></div>
+      <div class="sec-head"><span class="sec-num">STEP 02</span><h2 class="sec-title">日付を選ぶ</h2></div>
       <div class="date-row">
         <label class="fld"><span>年</span>
           <select id="dY" onchange="onTextInput()"></select>
@@ -418,7 +418,8 @@ textarea{resize:vertical;min-height:104px;line-height:1.75}
           <select id="dD" onchange="onTextInput()"></select>
         </label>
       </div>
-      <p class="txt-hint hint-under">選んだ日付をジョッキに彫刻し、基本的にこの日に届くよう発送します。誕生日当日を避けたい場合は、入稿フォームの備考欄にお届け希望日をご記入ください。製作に7営業日（土日祝を除く）かかるため、ご注文から7営業日以上先の日付をお選びください。</p>
+      <p class="txt-hint hint-under">生年月日でも、お祝いする日でも選べます。選んだ日付を彫刻し、次に来るその月日に届くよう発送します。当日を避けたい場合は、入稿フォームの備考欄にお届け希望日をご記入ください。製作に7営業日（土日祝を除く）かかります。</p>
+      <p class="txt-hint" id="deliveryNote" style="display:none;margin-top:6px;color:var(--ink-sub);font-weight:500"></p>
       <div class="notice notice-warn" id="dateWarn" style="display:none;margin-top:10px"></div>
     </section>
 
@@ -932,33 +933,45 @@ function updateSpec(){
 }
 
 /* ---------------- 操作 ---------------- */
-/* お届け日は「明日以降」だけ選べる（過去の日付・今日は出さない）。年は今年から2年先まで */
+/* 日付は「生年月日（過去）」も「お祝いする日（未来）」も選べる。年は YEAR_MIN 年から今年の2年先まで（新しい年が上）。
+   お届け日は、選んだ日付が明日以降ならその日、過去の日付なら明日以降で次に来るその月日（nextDelivery）。
+   年の選択肢は毎回今日の日付から作るので、年が変わっても書き換えは要らない */
 const LEAD_BIZ_DAYS = 7;   // 製作・発送に必要な営業日数
+const YEAR_MIN = 1920;     // 生年月日として選べる一番古い年
+const WEEK_JA = ["日","月","火","水","木","金","土"];
 function today0(){ const t = new Date(); t.setHours(0,0,0,0); return t; }
 function buildDateSelects(){
-  const now = new Date().getFullYear();
+  const now = new Date().getFullYear(), years = [];
+  for(let y = now + 2; y >= YEAR_MIN; y--) years.push(y);
   dY.innerHTML = '<option value="">----</option>' +
-    [now, now+1, now+2].map(y=>`<option value="${y}">${y}</option>`).join("");
+    years.map(y=>`<option value="${y}">${y}</option>`).join("");
   syncDays();
 }
 function syncDays(){
-  const t = today0(), first = new Date(t.getTime() + 864e5);   // 明日
   const y = +dY.value || 0;
-  // 月：今年なら明日の月から
   const curM = +dM.value || 0;
-  const m0 = (y === first.getFullYear()) ? first.getMonth()+1 : 1;
   dM.innerHTML = '<option value="">--</option>' +
-    Array.from({length:12}, (_,i)=>i+1).filter(m=>!y || m >= m0)
+    Array.from({length:12}, (_,i)=>i+1)
       .map(m=>`<option value="${m}"${m===curM?" selected":""}>${m}</option>`).join("");
   const m = +dM.value || 0;
-  // 日：明日より前は出さない
+  // 日：その月の日数まで。年が未選択のときは2000年（うるう年）で数えるので、2月29日も選べる
   const n = new Date(y || 2000, m || 1, 0).getDate();
   const curD = +dD.value || 0;
-  const d0 = (y === first.getFullYear() && m === first.getMonth()+1) ? first.getDate() : 1;
   dD.innerHTML = '<option value="">--</option>' +
-    Array.from({length:n}, (_,i)=>i+1).filter(d=>!(y && m) || d >= d0)
+    Array.from({length:n}, (_,i)=>i+1)
       .map(d=>`<option value="${d}"${d===curD?" selected":""}>${d}</option>`).join("");
   syncDateWarn();
+}
+/* お届け日：選んだ日付が明日以降ならその日。今日以前（生年月日など）なら、明日以降で次に来るその月日。
+   2月29日は、うるう年でない年は2月28日にする */
+function nextDelivery(y, m, d){
+  const first = new Date(today0().getTime() + 864e5);   // 明日
+  const sel = new Date(y, m-1, d);
+  if(sel >= first) return sel;
+  const on = yy => new Date(yy, m-1, Math.min(d, new Date(yy, m, 0).getDate()));
+  let t = on(first.getFullYear());
+  if(t < first) t = on(first.getFullYear() + 1);
+  return t;
 }
 /* 今日の翌日から、お届け日の前日までにある営業日（土日を除く）の数。
    ★祝日・年末年始は数えていない（その分は実際より多く数える） */
@@ -968,17 +981,28 @@ function bizDaysUntil(y, m, d){
   while(cur < target){ const w = cur.getDay(); if(w !== 0 && w !== 6) n++; cur = new Date(cur.getTime() + 864e5); }
   return n;
 }
+function ymdSlash(dt){ return dt.getFullYear() + "/" + pad2(dt.getMonth()+1) + "/" + pad2(dt.getDate()); }
+function ymdJa(dt){ return dt.getFullYear() + "年" + (dt.getMonth()+1) + "月" + dt.getDate() + "日（" + WEEK_JA[dt.getDay()] + "）"; }
 function deliveryInfo(){
   const y = +dY.value || 0, m = +dM.value || 0, d = +dD.value || 0;
   if(!(y && m && d)) return null;
-  const biz = bizDaysUntil(y, m, d);
-  return { y, m, d, biz, short: biz < LEAD_BIZ_DAYS };
+  const dl = nextDelivery(y, m, d);
+  const biz = bizDaysUntil(dl.getFullYear(), dl.getMonth()+1, dl.getDate());
+  /* moved：彫刻する日付とお届け日が違う（生年月日などを選んだ）とき true */
+  const moved = new Date(y, m-1, d).getTime() !== dl.getTime();
+  return { y, m, d, dl, biz, moved, short: biz < LEAD_BIZ_DAYS };
 }
 function syncDateWarn(){
   const info = deliveryInfo();
+  if(info){
+    deliveryNote.style.display = "";
+    deliveryNote.textContent = "お届け予定日：" + ymdJa(info.dl);
+  }else{
+    deliveryNote.style.display = "none";
+  }
   if(info && info.short){
     dateWarn.style.display = "";
-    dateWarn.textContent = "選んだ誕生日までの営業日が" + LEAD_BIZ_DAYS + "日より少ないため、お届けがこの日付より遅れる場合があります。" +
+    dateWarn.textContent = "お届け予定日までの営業日が" + LEAD_BIZ_DAYS + "日より少ないため、お届けがこの日付より遅れる場合があります。" +
       "できる限り間に合うよう製作いたしますが、あらかじめご了承ください。";
   }else{
     dateWarn.style.display = "none";
@@ -1100,7 +1124,10 @@ async function submitOrder(){
     plate: "バースデージョッキ（樽型 350ml）",
     plateKey: "jug350",
     textName: t.name,
-    date: (t.y && t.m && t.d) ? (t.y + "/" + pad2(t.m) + "/" + pad2(t.d)) : "",
+    date: (t.y && t.m && t.d)
+      ? (t.y + "/" + pad2(t.m) + "/" + pad2(t.d)) + (dInfo.moved ? "（お届け " + ymdSlash(dInfo.dl) + "）" : "")
+      : "",
+    deliveryDate: ymdSlash(dInfo.dl),
     bizDays: dInfo.biz,
     shortNotice: dInfo.short ? "要注意（" + LEAD_BIZ_DAYS + "営業日未満）" : "",
     dateText: t.date,
