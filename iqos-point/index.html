@@ -679,7 +679,7 @@ let shadowScale = 1;
 
 /* 本体の色（見た目用のおおよその色。実物と多少異なる）。2026年12月時点の通常色5色 */
 const COLORS = [
-  { key:"black",  name:"ミッドナイトブラック",   hex:"#2b2c30" },
+  { key:"black",  name:"ミッドナイトブラック",   hex:"#555a67" },
   { key:"blue",   name:"ブリーズブルー",         hex:"#9dc2c6" },
   { key:"violet", name:"デジタルバイオレット",   hex:"#8f88c4" },
   { key:"purple", name:"エレクトリックパープル", hex:"#57307f" },
@@ -821,7 +821,7 @@ function yokoLayout(fk, maxW, maxH){
     const k = i ? SUB_SCALE : 1;   // 1行目を1としたときの大きさ
     return { text:t, m, track, cjk, k, h: (cjk ? 1 : (m.asc + m.desc)) * k };
   });
-  const gap = 0.2;   // 1行目と2行目の間（1行目の文字の高さに対する割合）
+  const gap = 0.18;   // 1行目と2行目の間（1行目の文字の高さに対する割合）
   const W1 = Math.max(...ls.map(l=>l.m.w*l.k));
   const H1 = ls.reduce((a,l,i)=>a + l.h + (i ? gap : 0), 0);
   const u = Math.min(faceData[fk].size, maxW/W1, maxH/H1);
