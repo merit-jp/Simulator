@@ -471,7 +471,7 @@ textarea{resize:vertical;min-height:104px;line-height:1.75}
         <label class="fld"><span>1行目<span class="count" id="cnt1">0/20</span></span>
           <input type="text" id="t1" maxlength="20" autocomplete="off" placeholder="例）Taro Yamada" oninput="onTextInput()">
         </label>
-        <label class="fld"><span>2行目（任意）<span class="count" id="cnt2">0/20</span></span>
+        <label class="fld" id="t2Field"><span>2行目（任意・小さめに入ります）<span class="count" id="cnt2">0/20</span></span>
           <input type="text" id="t2" maxlength="20" autocomplete="off" placeholder="例）2026.12.24" oninput="onTextInput()">
         </label>
       </div>
@@ -702,7 +702,7 @@ const SAMPLE = { h:["Taro Yamada", "2026.12.24"], v:["山田太郎"] };
 const ORIENT_LABEL = { h:"横向き（横書き）", v:"縦向き（縦書き）" };
 const ORIENT_HINT = {
   h:"本体を横にして、長さに沿って横書きで入れます。長い名前や日付も入ります。",
-  v:"本体を立てて、縦書きで入れます。幅が約18mmなので、2列までがきれいに入ります。漢字の名前などに。"
+  v:"本体を立てて、縦書きで1行だけ入れます。漢字の名前などに向いています。"
 };
 const SIDE_LABEL = { front:"片面（表）", back:"片面（裏）", both:"両面" };
 const NUDGE_MM = 0.5;
@@ -769,10 +769,11 @@ function cur(){ return faceData[editing]; }
 
 function lines(fk){
   const d = faceData[fk];
-  const a = [d.t1.trim(), d.t2.trim()].filter(Boolean);
+  /* 縦向きは1行だけ（2行目は使わない） */
+  const a = [d.t1.trim(), orient === "h" ? d.t2.trim() : ""].filter(Boolean);
   return a.length ? { list:a, sample:false } : { list:SAMPLE[orient].slice(), sample:true };
 }
-function hasText(fk){ const d = faceData[fk]; return !!(d.t1.trim() || d.t2.trim()); }
+function hasText(fk){ const d = faceData[fk]; return !!(d.t1.trim() || (orient === "h" && d.t2.trim())); }
 
 /* ---------------- 文字の計測（mm単位で返す） ---------------- */
 const REF = 100;
@@ -807,17 +808,21 @@ function drawTracked(c, text, fontPx, track, cx, baseY, expectW){
 }
 
 /* ---------------- 文字のレイアウト（画面の向きで計算） ---------------- */
+/* 2行目はサブの文字として、1行目の大きさのこの割合で入れる */
+const SUB_SCALE = 0.6;
+
 function yokoLayout(fk, maxW, maxH){
   const L = lines(fk);
   const fs = px => fontStr(font, px);
-  const ls = L.list.map(t => {
+  const ls = L.list.map((t, i) => {
     const cjk = hasCJK(t);
     const track = cjk ? 0.06 : (font.script ? 0 : 0.03);
     const m = measure(t, fs, track);
-    return { text:t, m, track, cjk, h: cjk ? 1 : (m.asc + m.desc) };
+    const k = i ? SUB_SCALE : 1;   // 1行目を1としたときの大きさ
+    return { text:t, m, track, cjk, k, h: (cjk ? 1 : (m.asc + m.desc)) * k };
   });
   const gap = 0.35;
-  const W1 = Math.max(...ls.map(l=>l.m.w));
+  const W1 = Math.max(...ls.map(l=>l.m.w*l.k));
   const H1 = ls.reduce((a,l,i)=>a + l.h + (i ? gap : 0), 0);
   const u = Math.min(faceData[fk].size, maxW/W1, maxH/H1);
   let y = -H1*u/2;
@@ -825,40 +830,42 @@ function yokoLayout(fk, maxW, maxH){
   return { u, w: W1*u, h: H1*u, sample:L.sample, draw:(c,ppm,bx,by,col)=>{
     c.fillStyle = col;
     ls.forEach(l=>{
-      const px = u*ppm, top = by + l.top*ppm;
+      const px = u*l.k*ppm, top = by + l.top*ppm;
       if(l.cjk){ c.textBaseline = "middle"; drawTracked(c, l.text, fs(px), l.track, bx, top + px/2, l.m.w*px); }
       else     { c.textBaseline = "alphabetic"; drawTracked(c, l.text, fs(px), l.track, bx, top + l.m.asc*px, l.m.w*px); }
     });
   }};
 }
 
-/* 縦書き：1行目を右の列、2行目を左の列に。文字は立てたまま上から下へ */
+/* 縦書き：1行目を右の列、2行目を左の列（小さめ）に。文字は立てたまま上から下へ */
 const ROTATE_IN_V = /[ー〜～\-－—―…‥()（）「」『』【】\[\]]/;
 const PUNCT_IN_V = /[、。，．,.]/;
 function tateLayout(fk, maxW, maxH){
   const L = lines(fk);
-  const cols = L.list.map(t => Array.from(t));
+  const cols = L.list.map((t, i) => ({ chars:Array.from(t), k: i ? SUB_SCALE : 1 }));
   const step = 1.08, gap = 0.45;
-  const maxLen = Math.max(...cols.map(a=>a.length));
-  const H1 = maxLen*step;
-  const W1 = cols.length + (cols.length-1)*gap;
+  const H1 = Math.max(...cols.map(c=>c.chars.length*step*c.k));
+  const W1 = cols.reduce((a,c,i)=>a + c.k + (i ? gap : 0), 0);
   const u = Math.min(faceData[fk].size, maxW/W1, maxH/H1);
   const w = W1*u, h = H1*u;
   return { u, w, h, sample:L.sample, draw:(c,ppm,bx,by,col)=>{
     c.fillStyle = col;
-    const px = u*ppm;
-    c.font = fontStr(font, px);
     c.textAlign = "center"; c.textBaseline = "middle";
-    cols.forEach((chars, i)=>{
-      const colCx = bx + (w/2 - u/2 - i*(1 + gap)*u)*ppm;
-      const colH = chars.length*step*u;
-      let y = by - colH/2*ppm + step*u*ppm/2;
-      chars.forEach(ch=>{
+    let right = w/2;   // 右端から左へ列を並べる(mm)
+    cols.forEach((cl, i)=>{
+      if(i) right -= gap*u;
+      const cw = cl.k*u, px = cw*ppm;
+      c.font = fontStr(font, px);
+      const colCx = bx + (right - cw/2)*ppm;
+      const colH = cl.chars.length*step*cw;
+      let y = by - colH/2*ppm + step*cw*ppm/2;
+      cl.chars.forEach(ch=>{
         if(ROTATE_IN_V.test(ch)){ c.save(); c.translate(colCx, y); c.rotate(Math.PI/2); c.fillText(ch, 0, 0); c.restore(); }
         else if(PUNCT_IN_V.test(ch)){ c.fillText(ch, colCx + px*0.32, y - px*0.32); }
         else { c.fillText(ch, colCx, y); }
-        y += step*u*ppm;
+        y += step*cw*ppm;
       });
+      right -= cw;
     });
   }};
 }
@@ -947,7 +954,7 @@ function drawFace(c, ppm, fk, cx, cy, label){
     c.fillStyle = (side === "both" && fk === editing) ? "#00887A" : "#918F8C";
     c.font = "600 " + Math.round(12*shadowScale) + "px 'Noto Sans JP', sans-serif";
     c.textAlign = "center"; c.textBaseline = "alphabetic";
-    const ly = orient === "h" ? cy - BODY_W/2*ppm - 8*shadowScale : cy - BODY_L/2*ppm - 8*shadowScale;
+    const ly = orient === "h" ? cy - BODY_W/2*ppm - 18*shadowScale : cy - BODY_L/2*ppm - 18*shadowScale;
     c.fillText(label, cx, ly);
     c.restore();
   }
@@ -968,7 +975,7 @@ function render(){
   const availW = Math.max(stage.clientWidth - padX, 120);
   const mobile = window.innerWidth <= 900;
   const availH = orient === "v" ? (mobile ? Math.min(Math.max(window.innerHeight*0.42, 260), 420) : 560) : 9999;
-  const M = mobile ? 12 : 26, TOP = 26;   // TOPは面のラベルのぶん
+  const M = mobile ? 12 : 26, TOP = 38;   // TOPは面のラベルのぶん
   /* PCの横向きは横幅いっぱいだと大きすぎるので、1mmあたり5pxまでにする */
   const maxPPM = (orient === "h" && !mobile) ? 5 : 9;
   const cssPPM = Math.min((availW - M*2)/d.w, (availH - M*2 - TOP)/d.h, maxPPM);
@@ -1026,10 +1033,11 @@ function syncFaceInputs(){
   faceTabs.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.face === editing));
   textTitle.textContent = side === "both" ? FACES[editing].label + "に入れる文字" : "文字を入れる";
   t1.placeholder = "例）" + SAMPLE[orient][0];
-  t2.placeholder = orient === "h" ? "例）2026.12.24" : "例）2列目（任意）";
+  t2.placeholder = "例）2026.12.24";
+  t2Field.style.display = orient === "h" ? "" : "none";
   textHint.textContent = orient === "h"
     ? "横向きなら英字20文字、日本語14文字くらいまで入ります。"
-    : "縦向きは1列につき日本語8文字くらいまでが目安です。";
+    : "縦向きは1行だけ入ります。日本語8文字くらいまでが目安です。";
   const lab = orient === "h" ? ["左（吸い口側）","中央","右"] : ["上（吸い口側）","中央","下"];
   alignRow.querySelectorAll("button").forEach((b,i)=>{
     b.querySelector("span").textContent = lab[i];
@@ -1176,7 +1184,7 @@ function submitLabel(){
 }
 function faceSummary(fk){
   const d = faceData[fk];
-  return FACES[fk].label + "：" + [d.t1.trim(), d.t2.trim()].filter(Boolean).join(" / ");
+  return FACES[fk].label + "：" + lines(fk).list.join(" / ");
 }
 
 async function submitOrder(){
