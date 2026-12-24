@@ -969,7 +969,9 @@ function render(){
   const mobile = window.innerWidth <= 900;
   const availH = orient === "v" ? (mobile ? Math.min(Math.max(window.innerHeight*0.42, 260), 420) : 560) : 9999;
   const M = mobile ? 12 : 26, TOP = 26;   // TOPは面のラベルのぶん
-  const cssPPM = Math.min((availW - M*2)/d.w, (availH - M*2 - TOP)/d.h, 9);
+  /* PCの横向きは横幅いっぱいだと大きすぎるので、1mmあたり5pxまでにする */
+  const maxPPM = (orient === "h" && !mobile) ? 5 : 9;
+  const cssPPM = Math.min((availW - M*2)/d.w, (availH - M*2 - TOP)/d.h, maxPPM);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = Math.round(Math.max(d.w*cssPPM + M*2, Math.min(availW, 320))), cssH = Math.round(d.h*cssPPM + M*2 + TOP + (mobile ? 14 : 30));
   const cw = Math.round(cssW*dpr), ch = Math.round(cssH*dpr);
